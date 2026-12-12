@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Abecassis Finance</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <!-- AUTENTICAÇÃO SUPABASE -->
+    <section id="authScreen" class="auth-screen">
+        <div class="auth-card">
+            <p class="auth-eyebrow">ABECASSIS FINANCE</p>
+            <h1>Bem-vindo</h1>
+            <p class="auth-description">Inicia sessão ou cria a tua conta para acederes à tua área financeira.</p>
+
+            <form id="authForm">
+                <label for="authEmail">E-mail</label>
+                <input type="email" id="authEmail" autocomplete="email" placeholder="o-teu@email.com" required>
+
+                <label for="authPassword">Palavra-passe</label>
+                <input type="password" id="authPassword" autocomplete="current-password" minlength="6" placeholder="Mínimo de 6 caracteres" required>
+
+                <button type="submit" id="signInButton">Iniciar sessão</button>
+                <button type="button" id="signUpButton" class="auth-secondary">Criar conta</button>
+            </form>
+            <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+
+    <div id="appShell" hidden>
+    <header>
+        <div>
+            <h1>Abecassis Finance</h1>
+            <p>Gestão financeira pessoal</p>
+        </div>
+        <button id="signOutButton" type="button" class="auth-signout">Terminar sessão</button>
+    </header>
+
+
+    <main>
+
+        <!-- PAINEL PRINCIPAL -->
+
+        <section class="panel">
+
+            <h2>Painel financeiro</h2>
+
+            <div class="summary">
+
+                <div class="summary-card">
+                    <h3>Saldo disponível</h3>
+                    <p id="saldoAtual">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Receitas totais</h3>
+                    <p id="totalReceitas">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Despesas totais</h3>
+                    <p id="totalDespesas">0,00 €</p>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- VISÃO FINANCEIRA MENSAL -->
+
+        <section class="panel">
+
+            <h2>Visão financeira mensal</h2>
+
+            <p>
+                Consulta os movimentos e o saldo disponível
+                de cada mês.
+            </p>
+
+            <div class="filters">
+
+                <label for="selectedMonth">
+                    Selecionar mês:
+                </label>
+
+                <input
+                    type="month"
+                    id="selectedMonth"
+                >
+                
+                <button id="generateMonthlyReport" type="button">
+                 Gerar relatório PDF
+                </button>
+
+            </div>
+
+
+            <div class="summary">
+
+                <div class="summary-card">
+                    <h3>Receitas do mês</h3>
+                    <p id="monthlyIncome">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Despesas do mês</h3>
+                    <p id="monthlyExpenses">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Juros recebidos</h3>
+                    <p id="monthlyInvestmentInterest">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Capital recuperado</h3>
+                    <p id="monthlyCapitalRecovered">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Capital investido</h3>
+                    <p id="monthlyInvestedCapital">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Saldo no final do mês</h3>
+                    <p id="monthlyClosingBalance">0,00 €</p>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- INVESTIMENTOS -->
+
+        <section class="panel">
+
+            <h2>Investimentos</h2>
+
+            <div class="summary">
+
+                <div class="summary-card">
+                    <h3>Capital por recuperar</h3>
+                    <p id="totalInvestido">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Juros recebidos</h3>
+                    <p id="totalRendimentos">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Investimentos ativos</h3>
+                    <p id="investimentosAtivos">0</p>
+                </div>
+
+            </div>
+
+            <h3>Distribuição por plataforma</h3>
+
+            <div id="listaPlataformas"></div>
+
+
+            <!-- REGISTAR INVESTIMENTO -->
+
+            <h3>Registar novo investimento</h3>
+
+            <form id="investmentForm">
+
+                <label for="investmentName">
+                    Nome do investimento
+                </label>
+
+                <input
+                    type="text"
+                    id="investmentName"
+                    placeholder="Ex.: Projeto A"
+                    required
+                >
+
+
+                <label for="investmentPlatform">
+                    Plataforma
+                </label>
+
+                <input
+                    type="text"
+                    id="investmentPlatform"
+                    placeholder="Ex.: PeerBerry"
+                    required
+                >
+
+
+                <label for="investmentType">
+                    Tipo de investimento
+                </label>
+
+                <select id="investmentType" required>
+                    <option value="P2P">P2P</option>
+                    <option value="ETF">ETF</option>
+                    <option value="Binance / DeFi">Binance / DeFi</option>
+                    <option value="Reserva de capital">Reserva de capital</option>
+                    <option value="Outros investimentos">Outros investimentos</option>
+                </select>
+
+
+                <label for="investmentCapital">
+                    Capital investido (€)
+                </label>
+
+                <input
+                    type="number"
+                    id="investmentCapital"
+                    min="0.01"
+                    step="0.01"
+                    required
+                >
+
+
+                <label for="investmentStartDate">
+                    Data de entrada
+                </label>
+
+                <input
+                    type="date"
+                    id="investmentStartDate"
+                    required
+                >
+
+
+                <label for="investmentMaturity">
+                    Data de vencimento
+                </label>
+
+                <input
+                    type="date"
+                    id="investmentMaturity"
+                >
+
+
+                <label for="investmentReturn">
+                    Rentabilidade (%)
+                </label>
+
+                <input
+                    type="number"
+                    id="investmentReturn"
+                    min="0"
+                    step="0.01"
+                    value="0"
+                >
+
+
+                <button type="submit">
+                    Registar investimento
+                </button>
+
+            </form>
+
+
+            <!-- REGISTAR RECEBIMENTOS -->
+
+            <h3>Registar recebimento de investimento</h3>
+
+            <form id="investmentReceiptForm">
+
+                <label for="receiptInvestment">
+                    Investimento
+                </label>
+
+                <select
+                    id="receiptInvestment"
+                    required
+                >
+                    <option value="">
+                        Seleciona um investimento
+                    </option>
+                </select>
+
+
+                <label for="receiptType">
+                    Tipo de recebimento
+                </label>
+
+                <select id="receiptType" required>
+
+                    <option value="capital_recuperado">
+                        Capital recuperado
+                    </option>
+
+                    <option value="rendimento_investimento">
+                        Juros recebidos
+                    </option>
+
+                </select>
+
+
+                <label for="receiptAmount">
+                    Valor recebido (€)
+                </label>
+
+                <input
+                    type="number"
+                    id="receiptAmount"
+                    min="0.01"
+                    step="0.01"
+                    required
+                >
+
+
+                <label for="receiptDate">
+                    Data do recebimento
+                </label>
+
+                <input
+                    type="date"
+                    id="receiptDate"
+                    required
+                >
+
+
+                <button type="submit">
+                    Registar recebimento
+                </button>
+
+            </form>
+
+
+            <!-- TABELA DE INVESTIMENTOS -->
+
+            <h3>Investimentos registados</h3>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Nome</th>
+                            <th>Plataforma</th>
+                            <th>Capital</th>
+                            <th>Vencimento</th>
+                            <th>Rentabilidade</th>
+                            <th>Juros recebidos</th>
+                            <th>Capital devolvido</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="investmentList"></tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <!-- HISTÓRICO DE MOVIMENTOS -->
+
+        <section class="panel">
+
+            <h2>Histórico de movimentos</h2>
+
+            <div class="filters">
+
+                <div>
+                    <label for="filterMonth">
+                        Filtrar por mês
+                    </label>
+
+                    <input
+                        type="month"
+                        id="filterMonth"
+                    >
+                </div>
+
+                <div>
+                    <label for="filterCategory">
+                        Filtrar por categoria
+                    </label>
+
+                    <select id="filterCategory">
+                        <option value="todas">
+                            Todas as categorias
+                        </option>
+                    </select>
+                </div>
+
+            </div>
+
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Descrição</th>
+                            <th>Categoria</th>
+                            <th>Tipo</th>
+                            <th>Valor</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="movementsList"></tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <!-- ORÇAMENTO DE LAZER -->
+
+        <section class="panel">
+
+            <h2>Orçamento de lazer</h2>
+
+            <div class="summary">
+
+                <div class="summary-card">
+                    <h3>Limite mensal</h3>
+                    <p id="leisureLimit">150,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Valor gasto</h3>
+                    <p id="leisureSpent">0,00 €</p>
+                </div>
+
+                <div class="summary-card">
+                    <h3>Disponível</h3>
+                    <p id="leisureRemaining">150,00 € disponíveis</p>
+                </div>
+
+            </div>
+
+            <p id="leisurePercentage">
+                0% utilizado
+            </p>
+
+            <div class="progress-container">
+                <div id="leisureProgress"></div>
+            </div>
+
+        </section>
+
+
+        <!-- REGISTAR MOVIMENTOS -->
+
+        <section class="panel">
+
+            <h2>Movimentos financeiros</h2>
+
+            <button id="openModal" type="button">
+                + Novo movimento
+            </button>
+
+        </section>
+
+
+        <!-- JANELA DE MOVIMENTOS -->
+
+        <div
+            id="movementModal"
+            class="modal hidden"
+        >
+
+            <div class="modal-content">
+
+                <h2>Registar movimento</h2>
+
+                <form id="movementForm">
+
+                    <label for="tipo">
+                        Tipo de movimento
+                    </label>
+
+                    <select id="tipo" required>
+
+                        <option value="receita">
+                            Receita
+                        </option>
+
+                        <option value="despesa">
+                            Despesa
+                        </option>
+
+                    </select>
+
+
+                    <label for="descricao">
+                        Descrição
+                    </label>
+
+                    <input
+                        type="text"
+                        id="descricao"
+                        required
+                    >
+
+
+                    <label for="categoria">
+                        Categoria
+                    </label>
+
+                    <select id="categoria" required></select>
+
+
+                    <label for="valor">
+                        Valor (€)
+                    </label>
+
+                    <input
+                        type="number"
+                        id="valor"
+                        min="0.01"
+                        step="0.01"
+                        required
+                    >
+
+
+                    <label for="data">
+                        Data
+                    </label>
+
+                    <input
+                        type="date"
+                        id="data"
+                        required
+                    >
+
+
+                    <button type="submit">
+                        Guardar movimento
+                    </button>
+
+                    <button
+                        type="button"
+                        id="closeModal"
+                    >
+                        Fechar
+                    </button>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    </main>
+
+
+    <footer>
+        <p>Abecassis Finance</p>
+    </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/cloud-sync.js"></script>
+
+</body>
+</html>

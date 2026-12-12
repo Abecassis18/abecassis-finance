@@ -1,0 +1,1124 @@
+
+// =====================================
+// ABECASSIS FINANCE
+// Gestão financeira pessoal
+// =====================================
+
+// 1. CONFIGURAÇÕES
+
+const saldoInicial = 1000;
+
+const formatoEuro = new Intl.NumberFormat("pt-PT", {
+    style: "currency",
+    currency: "EUR"
+});
+
+function numero(valor) {
+    const resultado = Number(valor);
+    return Number.isFinite(resultado) ? resultado : 0;
+}
+
+function dataHoje() {
+    const data = new Date();
+    const ano = data.getFullYear();
+    const mes = String(data.getMonth() + 1).padStart(2, "0");
+    const dia = String(data.getDate()).padStart(2, "0");
+    return `${ano}-${mes}-${dia}`;
+}
+
+function mesAtual() {
+    return dataHoje().slice(0, 7);
+}
+
+function carregar(chave, padrao) {
+    try {
+        return JSON.parse(localStorage.getItem(chave)) ?? padrao;
+    } catch (erro) {
+        console.error("Erro ao carregar dados:", erro);
+        return padrao;
+    }
+}
+
+// 2. CARREGAR DADOS
+
+let movimentos = carregar("abecassisMovimentos", []);
+let investimentos = carregar("abecassisInvestimentos", []);
+let categorias = carregar("abecassisCategorias", null);
+
+let indiceEmEdicao = null;
+
+if (!Array.isArray(movimentos)) movimentos = [];
+if (!Array.isArray(investimentos)) investimentos = [];
+
+// 3. CATEGORIAS
+
+const categoriasPadrao = [
+    { nome: "Salário", tipo: "receita" },
+    { nome: "Outros rendimentos", tipo: "receita" },
+
+    { nome: "Alimentação", tipo: "despesa" },
+    { nome: "Lazer", tipo: "despesa" },
+    { nome: "Transportes", tipo: "despesa" },
+    { nome: "Saúde", tipo: "despesa" },
+    { nome: "Habitação", tipo: "despesa" },
+    { nome: "Subscrições", tipo: "despesa" },
+
+    { nome: "P2P", tipo: "investimento" },
+    { nome: "ETF", tipo: "investimento" },
+    { nome: "Binance / DeFi", tipo: "investimento" },
+    { nome: "Reserva de capital", tipo: "investimento" },
+    { nome: "Outros investimentos", tipo: "investimento" },
+
+    { nome: "Capital recuperado", tipo: "capital_recuperado" },
+    { nome: "Juros de investimentos", tipo: "rendimento_investimento" }
+];
+
+if (!Array.isArray(categorias)) {
+    categorias = [...categoriasPadrao];
+} else {
+    categorias = categorias.filter(categoria =>
+        categoria &&
+        typeof categoria.nome === "string" &&
+        typeof categoria.tipo === "string"
+    );
+
+    categoriasPadrao.forEach(function(novaCategoria) {
+        const existe = categorias.some(function(categoria) {
+            return categoria.nome === novaCategoria.nome &&
+                   categoria.tipo === novaCategoria.tipo;
+        });
+
+        if (!existe) categorias.push(novaCategoria);
+    });
+}
+
+// 4. GUARDAR DADOS
+
+function guardarMovimentos() {
+    localStorage.setItem("abecassisMovimentos", JSON.stringify(movimentos));
+    if (window.abecassisCloudReady) window.agendarSincronizacaoNuvem?.();
+}
+
+function guardarInvestimentos() {
+    localStorage.setItem("abecassisInvestimentos", JSON.stringify(investimentos));
+    if (window.abecassisCloudReady) window.agendarSincronizacaoNuvem?.();
+}
+
+function guardarCategorias() {
+    localStorage.setItem("abecassisCategorias", JSON.stringify(categorias));
+    if (window.abecassisCloudReady) window.agendarSincronizacaoNuvem?.();
+}
+
+// 5. TIPOS DE MOVIMENTO
+
+const nomesTipos = {
+    receita: "Receita",
+    despesa: "Despesa",
+    investimento: "Investimento",
+    capital_recuperado: "Capital recuperado",
+    rendimento_investimento: "Juros de investimentos"
+};
+
+function prepararTiposMovimento() {
+    const campo = document.getElementById("tipo");
+    if (!campo) return;
+
+    Object.entries(nomesTipos).forEach(function([valor, texto]) {
+        const existe = Array.from(campo.options).some(opcao => opcao.value === valor);
+
+        if (!existe) {
+            const opcao = document.createElement("option");
+            opcao.value = valor;
+            opcao.textContent = texto;
+            campo.appendChild(opcao);
+        }
+    });
+}
+
+// 6. ATUALIZAR CATEGORIAS
+
+function atualizarCategorias() {
+    const tipo = document.getElementById("tipo").value;
+    const campo = document.getElementById("categoria");
+
+    campo.innerHTML = "";
+
+    categorias
+        .filter(categoria => categoria.tipo === tipo)
+        .forEach(function(categoria) {
+            const opcao = document.createElement("option");
+            opcao.value = categoria.nome;
+            opcao.textContent = categoria.nome;
+            campo.appendChild(opcao);
+        });
+}
+
+function atualizarFiltroCategorias() {
+    const filtro = document.getElementById("filterCategory");
+    const anterior = filtro.value;
+
+    filtro.innerHTML = "";
+
+    const todas = document.createElement("option");
+    todas.value = "todas";
+    todas.textContent = "Todas as categorias";
+    filtro.appendChild(todas);
+
+    [...new Set(categorias.map(categoria => categoria.nome))]
+        .forEach(function(nome) {
+            const opcao = document.createElement("option");
+            opcao.value = nome;
+            opcao.textContent = nome;
+            filtro.appendChild(opcao);
+        });
+
+    filtro.value = [...filtro.options].some(opcao => opcao.value === anterior)
+        ? anterior
+        : "todas";
+}
+
+// 7. CRIAR MOVIMENTOS
+
+function criarMovimento(tipo, descricao, categoria, valor, data, investimentoId = null) {
+    const movimento = {
+        id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        tipo,
+        descricao,
+        categoria,
+        valor: numero(valor),
+        data: data || dataHoje(),
+        investimentoId
+    };
+
+    movimentos.push(movimento);
+    return movimento;
+}
+
+// 8. MIGRAR INVESTIMENTOS ANTIGOS
+
+function migrarInvestimentosAntigos() {
+    let alterado = false;
+
+    investimentos.forEach(function(investimento) {
+        if (investimento.movimentoCapitalRegistado) return;
+
+        if (!investimento.id) {
+            investimento.id =
+                `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        }
+
+        const capital = numero(investimento.capital);
+        const devolvido = numero(investimento.capitalDevolvido);
+        const juros = numero(investimento.rendimentosRecebidos);
+
+        if (capital > 0) {
+            criarMovimento(
+                "investimento",
+                `Investimento: ${investimento.nome}`,
+                investimento.tipo || "Outros investimentos",
+                capital,
+                investimento.dataEntrada || dataHoje(),
+                investimento.id
+            );
+        }
+
+        if (devolvido > 0) {
+            criarMovimento(
+                "capital_recuperado",
+                `Capital recuperado: ${investimento.nome}`,
+                "Capital recuperado",
+                devolvido,
+                dataHoje(),
+                investimento.id
+            );
+        }
+
+        if (juros > 0) {
+            criarMovimento(
+                "rendimento_investimento",
+                `Juros recebidos: ${investimento.nome}`,
+                "Juros de investimentos",
+                juros,
+                dataHoje(),
+                investimento.id
+            );
+        }
+
+        investimento.movimentoCapitalRegistado = true;
+        alterado = true;
+    });
+
+    if (alterado) {
+        guardarInvestimentos();
+        guardarMovimentos();
+    }
+}
+
+// 9. SALDO DISPONÍVEL
+
+function calcularSaldo() {
+    let saldo = saldoInicial;
+
+    movimentos.forEach(function(movimento) {
+        const valor = numero(movimento.valor);
+
+        if (
+            movimento.tipo === "receita" ||
+            movimento.tipo === "capital_recuperado" ||
+            movimento.tipo === "rendimento_investimento"
+        ) {
+            saldo += valor;
+        }
+
+        if (
+            movimento.tipo === "despesa" ||
+            movimento.tipo === "investimento"
+        ) {
+            saldo -= valor;
+        }
+    });
+
+    return saldo;
+}
+
+// 10. REGISTAR INVESTIMENTO
+
+const investmentForm = document.getElementById("investmentForm");
+
+investmentForm.addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    const nome = document.getElementById("investmentName").value.trim();
+    const plataforma = document.getElementById("investmentPlatform").value;
+    const tipo = document.getElementById("investmentType").value;
+    const capital = numero(document.getElementById("investmentCapital").value);
+    const dataEntrada = document.getElementById("investmentStartDate").value;
+    const vencimento = document.getElementById("investmentMaturity").value;
+    const rentabilidade = numero(document.getElementById("investmentReturn").value);
+
+    if (!nome || !plataforma || !tipo || capital <= 0 || !dataEntrada) {
+        alert("Preenche os campos obrigatórios do investimento.");
+        return;
+    }
+
+    const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+    const investimento = {
+        id,
+        nome,
+        plataforma,
+        tipo,
+        capital,
+        dataEntrada,
+        vencimento,
+        rentabilidade,
+        rendimentosRecebidos: 0,
+        capitalDevolvido: 0,
+        estado: "Ativo",
+        movimentoCapitalRegistado: true
+    };
+
+    investimentos.push(investimento);
+
+    criarMovimento(
+        "investimento",
+        `Investimento: ${nome}`,
+        tipo,
+        capital,
+        dataEntrada,
+        id
+    );
+
+    guardarInvestimentos();
+    guardarMovimentos();
+
+    investmentForm.reset();
+    atualizarTudo();
+
+    alert("Investimento registado com sucesso!");
+});
+
+// 11. ATUALIZAR LISTA DE INVESTIMENTOS
+
+function atualizarListaInvestimentos() {
+    const lista = document.getElementById("investmentList");
+    lista.innerHTML = "";
+
+    investimentos.forEach(function(investimento) {
+        const linha = document.createElement("tr");
+
+        const capital = numero(investimento.capital);
+        const devolvido = numero(investimento.capitalDevolvido);
+        const juros = numero(investimento.rendimentosRecebidos);
+        const rentabilidade = numero(investimento.rentabilidade);
+
+        let estado = "Ativo";
+
+        if (devolvido >= capital) {
+            estado = "Concluído";
+        } else if (devolvido > 0) {
+            estado = "Parcialmente devolvido";
+        }
+
+        investimento.estado = estado;
+
+        const vencimento = investimento.vencimento
+            ? new Date(investimento.vencimento + "T12:00:00").toLocaleDateString("pt-PT")
+            : "Sem vencimento";
+
+        const valores = [
+            investimento.nome,
+            investimento.plataforma,
+            formatoEuro.format(capital),
+            vencimento,
+            `${rentabilidade.toFixed(2)}%`,
+            formatoEuro.format(juros),
+            formatoEuro.format(devolvido),
+            estado
+        ];
+
+        valores.forEach(function(valor) {
+            const coluna = document.createElement("td");
+            coluna.textContent = valor;
+            linha.appendChild(coluna);
+        });
+
+        lista.appendChild(linha);
+    });
+
+    if (investimentos.length === 0) {
+        const linha = document.createElement("tr");
+        const coluna = document.createElement("td");
+        coluna.colSpan = 8;
+        coluna.textContent = "Ainda não existem investimentos registados.";
+        coluna.style.textAlign = "center";
+        coluna.style.padding = "20px";
+        linha.appendChild(coluna);
+        lista.appendChild(linha);
+    }
+
+    guardarInvestimentos();
+}
+
+// 12. PREENCHER A LISTA DE INVESTIMENTOS NO FORMULÁRIO DE RECEBIMENTOS
+
+function atualizarSelecaoRecebimentos() {
+    const campo = document.getElementById("receiptInvestment");
+    const anterior = campo.value;
+
+    campo.innerHTML = "";
+
+    const inicial = document.createElement("option");
+    inicial.value = "";
+    inicial.textContent = "Seleciona um investimento";
+    campo.appendChild(inicial);
+
+    investimentos.forEach(function(investimento) {
+        const opcao = document.createElement("option");
+        opcao.value = investimento.id;
+        opcao.textContent =
+            `${investimento.nome} — ${investimento.plataforma}`;
+        campo.appendChild(opcao);
+    });
+
+    if ([...campo.options].some(opcao => opcao.value === anterior)) {
+        campo.value = anterior;
+    }
+}
+
+// 13. REGISTAR RECEBIMENTOS DE INVESTIMENTOS
+
+const investmentReceiptForm =
+    document.getElementById("investmentReceiptForm");
+
+investmentReceiptForm.addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    const investimentoId =
+        document.getElementById("receiptInvestment").value;
+
+    const tipoRecebimento =
+        document.getElementById("receiptType").value;
+
+    const valor =
+        numero(document.getElementById("receiptAmount").value);
+
+    const data =
+        document.getElementById("receiptDate").value;
+
+    const investimento = investimentos.find(function(item) {
+        return item.id === investimentoId;
+    });
+
+    if (!investimento) {
+        alert("Seleciona um investimento válido.");
+        return;
+    }
+
+    if (valor <= 0 || !data) {
+        alert("Indica um valor e uma data válidos.");
+        return;
+    }
+
+    const capitalInicial = numero(investimento.capital);
+    const capitalJaDevolvido = numero(investimento.capitalDevolvido);
+
+    if (tipoRecebimento === "capital_recuperado") {
+        const capitalPorDevolver = capitalInicial - capitalJaDevolvido;
+
+        if (valor > capitalPorDevolver + 0.001) {
+            alert(
+                `O capital ainda por recuperar é ${formatoEuro.format(capitalPorDevolver)}.`
+            );
+            return;
+        }
+
+        investimento.capitalDevolvido =
+            capitalJaDevolvido + valor;
+
+        criarMovimento(
+            "capital_recuperado",
+            `Capital recuperado: ${investimento.nome}`,
+            "Capital recuperado",
+            valor,
+            data,
+            investimento.id
+        );
+    }
+
+    if (tipoRecebimento === "rendimento_investimento") {
+        investimento.rendimentosRecebidos =
+            numero(investimento.rendimentosRecebidos) + valor;
+
+        criarMovimento(
+            "rendimento_investimento",
+            `Juros recebidos: ${investimento.nome}`,
+            "Juros de investimentos",
+            valor,
+            data,
+            investimento.id
+        );
+    }
+
+    guardarInvestimentos();
+    guardarMovimentos();
+
+    investmentReceiptForm.reset();
+
+    // Colocar novamente a data de hoje no formulário.
+    document.getElementById("receiptDate").value = dataHoje();
+
+    atualizarTudo();
+
+    alert("Recebimento registado com sucesso!");
+});
+
+
+// 14. RESUMO DOS INVESTIMENTOS
+
+function atualizarResumoInvestimentos() {
+    let totalInvestido = 0;
+    let totalRendimentos = 0;
+    let ativos = 0;
+
+    const plataformas = {};
+
+    investimentos.forEach(function(investimento) {
+        const capital = numero(investimento.capital);
+        const devolvido = numero(investimento.capitalDevolvido);
+        const juros = numero(investimento.rendimentosRecebidos);
+
+        totalInvestido += Math.max(0, capital - devolvido);
+        totalRendimentos += juros;
+
+        if (devolvido < capital) ativos++;
+
+        const plataforma = investimento.plataforma || "Outra";
+        plataformas[plataforma] = (plataformas[plataforma] || 0) + 1;
+    });
+
+    document.getElementById("totalInvestido").textContent =
+        formatoEuro.format(totalInvestido);
+
+    document.getElementById("totalRendimentos").textContent =
+        formatoEuro.format(totalRendimentos);
+
+    document.getElementById("investimentosAtivos").textContent = ativos;
+
+    const lista = document.getElementById("listaPlataformas");
+    lista.innerHTML = "";
+
+    Object.entries(plataformas).forEach(function([nome, quantidade]) {
+        const paragrafo = document.createElement("p");
+        paragrafo.textContent = `${nome}: ${quantidade}`;
+        lista.appendChild(paragrafo);
+    });
+
+    if (Object.keys(plataformas).length === 0) {
+        const paragrafo = document.createElement("p");
+        paragrafo.textContent = "Ainda não existem investimentos registados.";
+        lista.appendChild(paragrafo);
+    }
+}
+
+
+// 15. ATUALIZAR PAINEL PRINCIPAL
+
+function atualizarPainel() {
+    let receitas = 0;
+    let despesas = 0;
+    let juros = 0;
+
+    movimentos.forEach(function(movimento) {
+        const valor = numero(movimento.valor);
+
+        if (movimento.tipo === "receita") receitas += valor;
+        if (movimento.tipo === "despesa") despesas += valor;
+        if (movimento.tipo === "rendimento_investimento") juros += valor;
+    });
+
+    document.getElementById("saldoAtual").textContent =
+        formatoEuro.format(calcularSaldo());
+
+    document.getElementById("totalReceitas").textContent =
+        formatoEuro.format(receitas + juros);
+
+    document.getElementById("totalDespesas").textContent =
+        formatoEuro.format(despesas);
+}
+
+
+// 16. RESUMO FINANCEIRO MENSAL
+
+function calcularSaldoAte(dataLimite) {
+    let saldo = saldoInicial;
+
+    movimentos.forEach(function(movimento) {
+        if (!movimento.data || movimento.data > dataLimite) return;
+
+        const valor = numero(movimento.valor);
+
+        if (
+            movimento.tipo === "receita" ||
+            movimento.tipo === "capital_recuperado" ||
+            movimento.tipo === "rendimento_investimento"
+        ) {
+            saldo += valor;
+        }
+
+        if (
+            movimento.tipo === "despesa" ||
+            movimento.tipo === "investimento"
+        ) {
+            saldo -= valor;
+        }
+    });
+
+    return saldo;
+}
+
+function obterLimitesMes(mesSelecionado) {
+    const [ano, mes] = mesSelecionado.split("-").map(Number);
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    const dataInicio = `${mesSelecionado}-01`;
+    const dataFim = `${mesSelecionado}-${String(ultimoDia).padStart(2, "0")}`;
+    const diaAnterior = new Date(ano, mes - 1, 0);
+    const dataAnterior = [
+        diaAnterior.getFullYear(),
+        String(diaAnterior.getMonth() + 1).padStart(2, "0"),
+        String(diaAnterior.getDate()).padStart(2, "0")
+    ].join("-");
+
+    return { dataInicio, dataFim, dataAnterior };
+}
+
+function escaparHTML(valor) {
+    return String(valor ?? "").replace(/[&<>"']/g, function(caractere) {
+        return {
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        }[caractere];
+    });
+}
+
+function formatarDataRelatorio(data) {
+    if (!data) return "Sem data";
+    const partes = data.split("-");
+    if (partes.length !== 3) return data;
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
+function gerarRelatorioMensalPDF() {
+    const campoMes = document.getElementById("selectedMonth");
+    const mesSelecionado = campoMes?.value || mesAtual();
+    const { dataInicio, dataFim, dataAnterior } = obterLimitesMes(mesSelecionado);
+
+    const movimentosDoMes = movimentos
+        .filter(movimento => movimento.data &&
+            movimento.data >= dataInicio && movimento.data <= dataFim)
+        .slice()
+        .sort((a, b) => {
+            const comparacaoData = String(a.data).localeCompare(String(b.data));
+            return comparacaoData || String(a.id || "").localeCompare(String(b.id || ""));
+        });
+
+    const totais = {
+        receitas: 0,
+        despesas: 0,
+        juros: 0,
+        capitalRecuperado: 0,
+        capitalInvestido: 0
+    };
+
+    movimentosDoMes.forEach(function(movimento) {
+        const valor = numero(movimento.valor);
+        if (movimento.tipo === "receita") totais.receitas += valor;
+        if (movimento.tipo === "despesa") totais.despesas += valor;
+        if (movimento.tipo === "rendimento_investimento") totais.juros += valor;
+        if (movimento.tipo === "capital_recuperado") totais.capitalRecuperado += valor;
+        if (movimento.tipo === "investimento") totais.capitalInvestido += valor;
+    });
+
+    const saldoInicialMes = calcularSaldoAte(dataAnterior);
+    const saldoFinalMes = calcularSaldoAte(dataFim);
+
+    const nomeMes = new Date(`${mesSelecionado}-01T12:00:00`).toLocaleDateString(
+        "pt-PT", { month: "long", year: "numeric" }
+    );
+
+    const linhasMovimentos = movimentosDoMes.length
+        ? movimentosDoMes.map(function(movimento) {
+            const positivo = [
+                "receita", "capital_recuperado", "rendimento_investimento"
+            ].includes(movimento.tipo);
+
+            const sinal = positivo ? "+" : "−";
+            const valor = `${sinal} ${formatoEuro.format(numero(movimento.valor))}`;
+
+            return `<tr>
+                <td>${escaparHTML(formatarDataRelatorio(movimento.data))}</td>
+                <td>${escaparHTML(movimento.descricao || "—")}</td>
+                <td>${escaparHTML(movimento.categoria || "—")}</td>
+                <td>${escaparHTML(nomesTipos[movimento.tipo] || movimento.tipo)}</td>
+                <td class="amount">${escaparHTML(valor)}</td>
+            </tr>`;
+        }).join("")
+        : `<tr><td colspan="5" class="empty">Não existem movimentos registados neste mês.</td></tr>`;
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relatório financeiro — ${escaparHTML(nomeMes)}</title>
+<style>
+    @page { size: A4; margin: 16mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #241b35; margin: 0; font-size: 11px; }
+    header { border-bottom: 3px solid #7c3aed; padding-bottom: 14px; margin-bottom: 20px; }
+    h1 { font-size: 24px; margin: 0 0 5px; color: #4c1d95; }
+    header p { margin: 0; color: #6b6178; }
+    h2 { font-size: 15px; margin: 22px 0 10px; color: #4c1d95; }
+    .period { font-size: 15px; font-weight: bold; text-transform: capitalize; margin-top: 15px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .metric { border: 1px solid #ded5ed; border-radius: 7px; padding: 10px; break-inside: avoid; }
+    .metric span { display: block; color: #6b6178; margin-bottom: 5px; }
+    .metric strong { font-size: 15px; }
+    .balance { background: #f3edff; border-color: #c4b5fd; }
+    .note { color: #6b6178; font-size: 10px; line-height: 1.5; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #e8e2ef; text-align: left; vertical-align: top; }
+    th { background: #f3edff; color: #4c1d95; font-size: 10px; }
+    td { overflow-wrap: anywhere; }
+    .amount { text-align: right; white-space: nowrap; }
+    .empty { text-align: center; color: #6b6178; padding: 18px; }
+    footer { margin-top: 24px; border-top: 1px solid #ded5ed; padding-top: 8px; color: #81768e; font-size: 9px; }
+    .toolbar { margin: 0 0 18px; display: flex; justify-content: flex-end; }
+    .toolbar button { background: #6d28d9; color: white; border: 0; border-radius: 6px; padding: 9px 14px; cursor: pointer; }
+    @media print { .toolbar { display: none; } }
+</style>
+</head>
+<body>
+<div class="toolbar"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>
+<header>
+    <h1>Abecassis Finance</h1>
+    <p>Relatório financeiro mensal</p>
+    <div class="period">${escaparHTML(nomeMes)}</div>
+</header>
+<h2>Resumo financeiro</h2>
+<div class="grid">
+    <div class="metric balance"><span>Saldo inicial do mês</span><strong>${escaparHTML(formatoEuro.format(saldoInicialMes))}</strong></div>
+    <div class="metric balance"><span>Saldo final do mês</span><strong>${escaparHTML(formatoEuro.format(saldoFinalMes))}</strong></div>
+    <div class="metric"><span>Receitas (salário e outros)</span><strong>${escaparHTML(formatoEuro.format(totais.receitas))}</strong></div>
+    <div class="metric"><span>Despesas</span><strong>${escaparHTML(formatoEuro.format(totais.despesas))}</strong></div>
+    <div class="metric"><span>Juros recebidos de investimentos</span><strong>${escaparHTML(formatoEuro.format(totais.juros))}</strong></div>
+    <div class="metric"><span>Capital recuperado</span><strong>${escaparHTML(formatoEuro.format(totais.capitalRecuperado))}</strong></div>
+    <div class="metric"><span>Capital investido</span><strong>${escaparHTML(formatoEuro.format(totais.capitalInvestido))}</strong></div>
+</div>
+<p class="note">Nota: o capital recuperado é uma devolução de capital previamente investido e não é contabilizado como receita. Os juros recebidos são apresentados separadamente como rendimento de investimento. O saldo final considera os movimentos registados até ao último dia do mês selecionado.</p>
+<h2>Movimentos do mês (${movimentosDoMes.length})</h2>
+<table>
+<thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th class="amount">Valor</th></tr></thead>
+<tbody>${linhasMovimentos}</tbody>
+</table>
+<footer>Relatório gerado em ${escaparHTML(new Date().toLocaleString("pt-PT"))} · Abecassis Finance</footer>
+</body>
+</html>`;
+
+    const janela = window.open("", "_blank");
+
+    if (!janela) {
+        alert("O navegador bloqueou a janela do relatório. Permite janelas de pop-up para esta página e tenta novamente.");
+        return;
+    }
+
+    janela.document.open();
+    janela.document.write(html);
+    janela.document.close();
+    janela.focus();
+}
+
+function atualizarResumoMensal() {
+    const campoMes = document.getElementById("selectedMonth");
+    if (!campoMes) return;
+
+    const mesSelecionado = campoMes.value || mesAtual();
+    const [ano, mes] = mesSelecionado.split("-").map(Number);
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    const dataLimite = `${mesSelecionado}-${String(ultimoDia).padStart(2, "0")}`;
+
+    let receitas = 0;
+    let despesas = 0;
+    let juros = 0;
+    let capitalRecuperado = 0;
+    let capitalInvestido = 0;
+
+    movimentos.forEach(function(movimento) {
+        if (!movimento.data || !movimento.data.startsWith(mesSelecionado)) return;
+
+        const valor = numero(movimento.valor);
+
+        if (movimento.tipo === "receita") receitas += valor;
+        if (movimento.tipo === "despesa") despesas += valor;
+        if (movimento.tipo === "rendimento_investimento") juros += valor;
+        if (movimento.tipo === "capital_recuperado") capitalRecuperado += valor;
+        if (movimento.tipo === "investimento") capitalInvestido += valor;
+    });
+
+    const saldoFinal = calcularSaldoAte(dataLimite);
+
+    document.getElementById("monthlyIncome").textContent =
+        formatoEuro.format(receitas);
+
+    document.getElementById("monthlyExpenses").textContent =
+        formatoEuro.format(despesas);
+
+    document.getElementById("monthlyInvestmentInterest").textContent =
+        formatoEuro.format(juros);
+
+    document.getElementById("monthlyCapitalRecovered").textContent =
+        formatoEuro.format(capitalRecuperado);
+
+    document.getElementById("monthlyInvestedCapital").textContent =
+        formatoEuro.format(capitalInvestido);
+
+    document.getElementById("monthlyClosingBalance").textContent =
+        formatoEuro.format(saldoFinal);
+}
+
+// 17. HISTÓRICO DE MOVIMENTOS
+
+function atualizarHistorico() {
+    const lista = document.getElementById("movementsList");
+    const filtroMes = document.getElementById("filterMonth").value;
+    const filtroCategoria = document.getElementById("filterCategory").value;
+
+    lista.innerHTML = "";
+
+    const filtrados = movimentos
+        .map((movimento, indice) => ({ movimento, indice }))
+        .filter(function(item) {
+            const movimento = item.movimento;
+
+            const mesOK = !filtroMes ||
+                (movimento.data && movimento.data.startsWith(filtroMes));
+
+            const categoriaOK = filtroCategoria === "todas" ||
+                movimento.categoria === filtroCategoria;
+
+            return mesOK && categoriaOK;
+        });
+
+    filtrados.forEach(function(item) {
+        const movimento = item.movimento;
+        const linha = document.createElement("tr");
+
+        const data = movimento.data
+            ? new Date(movimento.data + "T12:00:00").toLocaleDateString("pt-PT")
+            : "Sem data";
+
+        const positivo = [
+            "receita",
+            "capital_recuperado",
+            "rendimento_investimento"
+        ].includes(movimento.tipo);
+
+        let classe = "movimento-despesa";
+
+        if (positivo) classe = "movimento-receita";
+        if (movimento.tipo === "investimento") classe = "movimento-investimento";
+
+        const valores = [
+            data,
+            movimento.descricao || "",
+            movimento.categoria || "",
+            nomesTipos[movimento.tipo] || movimento.tipo,
+            `${positivo ? "+" : "-"} ${formatoEuro.format(numero(movimento.valor))}`
+        ];
+
+        valores.forEach(function(valor, indice) {
+            const coluna = document.createElement("td");
+            coluna.textContent = valor;
+
+            if (indice === 3 || indice === 4) {
+                coluna.classList.add(classe);
+            }
+
+            linha.appendChild(coluna);
+        });
+
+        const acoes = document.createElement("td");
+
+        const editar = document.createElement("button");
+        editar.className = "edit-button";
+        editar.dataset.index = item.indice;
+        editar.textContent = "Editar";
+
+        const eliminar = document.createElement("button");
+        eliminar.className = "delete-button";
+        eliminar.dataset.index = item.indice;
+        eliminar.textContent = "Eliminar";
+
+        acoes.appendChild(editar);
+        acoes.appendChild(eliminar);
+        linha.appendChild(acoes);
+
+        lista.appendChild(linha);
+    });
+
+    if (filtrados.length === 0) {
+        const linha = document.createElement("tr");
+        const coluna = document.createElement("td");
+        coluna.colSpan = 6;
+        coluna.textContent = "Não existem movimentos para esta seleção.";
+        coluna.style.textAlign = "center";
+        coluna.style.padding = "20px";
+        linha.appendChild(coluna);
+        lista.appendChild(linha);
+    }
+}
+
+
+// 18. EDITAR E ELIMINAR MOVIMENTOS
+
+document.getElementById("movementsList").addEventListener("click", function(event) {
+    const botao = event.target;
+
+    if (
+        botao.classList.contains("edit-button") ||
+        botao.classList.contains("delete-button")
+    ) {
+        const indice = Number(botao.dataset.index);
+        const movimento = movimentos[indice];
+
+        if (!movimento) return;
+
+        // Movimentos ligados a investimentos são protegidos
+        // para manter os valores do investimento sincronizados.
+        if (movimento.investimentoId) {
+            alert(
+                "Este movimento está associado a um investimento. " +
+                "Não o alteres diretamente no histórico."
+            );
+            return;
+        }
+
+        if (botao.classList.contains("edit-button")) {
+            indiceEmEdicao = indice;
+
+            document.getElementById("tipo").value = movimento.tipo;
+            atualizarCategorias();
+
+            document.getElementById("descricao").value = movimento.descricao;
+            document.getElementById("categoria").value = movimento.categoria;
+            document.getElementById("valor").value = movimento.valor;
+            document.getElementById("data").value = movimento.data || "";
+
+            document.getElementById("movementModal").classList.remove("hidden");
+        }
+
+        if (botao.classList.contains("delete-button")) {
+            if (confirm("Tens a certeza de que queres eliminar este movimento?")) {
+                movimentos.splice(indice, 1);
+                guardarMovimentos();
+                atualizarTudo();
+            }
+        }
+    }
+});
+
+
+// 19. FORMULÁRIO DE MOVIMENTOS NORMAIS
+
+const movementForm = document.getElementById("movementForm");
+const movementModal = document.getElementById("movementModal");
+
+movementForm.addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    const tipo = document.getElementById("tipo").value;
+    const descricao = document.getElementById("descricao").value.trim();
+    const categoria = document.getElementById("categoria").value;
+    const valor = numero(document.getElementById("valor").value);
+    const data = document.getElementById("data").value;
+
+    if (!descricao || !categoria || valor <= 0 || !data) {
+        alert("Preenche todos os campos corretamente.");
+        return;
+    }
+
+    const novoMovimento = {
+        id: movimentos[indiceEmEdicao]?.id ||
+            `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        tipo,
+        descricao,
+        categoria,
+        valor,
+        data,
+        investimentoId: null
+    };
+
+    if (indiceEmEdicao !== null) {
+        movimentos[indiceEmEdicao] = novoMovimento;
+    } else {
+        movimentos.push(novoMovimento);
+    }
+
+    indiceEmEdicao = null;
+
+    guardarMovimentos();
+    movementForm.reset();
+    atualizarCategorias();
+    movementModal.classList.add("hidden");
+
+    atualizarTudo();
+});
+
+
+// 20. ABRIR E FECHAR JANELA
+
+document.getElementById("openModal").addEventListener("click", function() {
+    indiceEmEdicao = null;
+    movementForm.reset();
+    atualizarCategorias();
+    movementModal.classList.remove("hidden");
+});
+
+document.getElementById("closeModal").addEventListener("click", function() {
+    indiceEmEdicao = null;
+    movementForm.reset();
+    atualizarCategorias();
+    movementModal.classList.add("hidden");
+});
+
+
+// 21. ORÇAMENTO DE LAZER
+
+function atualizarOrcamentoLazer() {
+    const limite = 150;
+    let gasto = 0;
+
+    movimentos.forEach(function(movimento) {
+        if (
+            movimento.tipo === "despesa" &&
+            movimento.categoria === "Lazer" &&
+            movimento.data &&
+            movimento.data.startsWith(mesAtual())
+        ) {
+            gasto += numero(movimento.valor);
+        }
+    });
+
+    const disponivel = limite - gasto;
+    const percentagem = (gasto / limite) * 100;
+
+    document.getElementById("leisureLimit").textContent =
+        formatoEuro.format(limite);
+
+    document.getElementById("leisureSpent").textContent =
+        formatoEuro.format(gasto);
+
+    document.getElementById("leisureRemaining").textContent =
+        formatoEuro.format(disponivel) + " disponíveis";
+
+    document.getElementById("leisurePercentage").textContent =
+        `${percentagem.toFixed(2)}% utilizado`;
+
+    document.getElementById("leisureProgress").style.width =
+        `${Math.min(Math.max(percentagem, 0), 100)}%`;
+}
+
+
+// 22. ATUALIZAR A APLICAÇÃO
+
+function atualizarTudo() {
+    guardarMovimentos();
+    guardarInvestimentos();
+    guardarCategorias();
+
+    atualizarPainel();
+    atualizarResumoMensal();
+    atualizarHistorico();
+    atualizarOrcamentoLazer();
+    atualizarListaInvestimentos();
+    atualizarResumoInvestimentos();
+    atualizarSelecaoRecebimentos();
+    atualizarFiltroCategorias();
+}
+
+
+// 23. EVENTOS DOS FILTROS E TIPOS
+
+document.getElementById("tipo").addEventListener("change", atualizarCategorias);
+document.getElementById("selectedMonth").addEventListener("change", atualizarResumoMensal);
+
+const botaoRelatorio = document.getElementById("generateMonthlyReport");
+if (botaoRelatorio) {
+    botaoRelatorio.addEventListener("click", gerarRelatorioMensalPDF);
+}
+
+document.getElementById("filterMonth").addEventListener("change", atualizarHistorico);
+document.getElementById("filterCategory").addEventListener("change", atualizarHistorico);
+
+
+// 24. INICIALIZAÇÃO APÓS CARREGAR OS DADOS DA CONTA
+// O módulo cloud-sync.js chama esta função depois de obter os dados do Supabase.
+
+window.inicializarAppComDados = function() {
+    prepararTiposMovimento();
+    migrarInvestimentosAntigos();
+
+    atualizarCategorias();
+    atualizarFiltroCategorias();
+
+    document.getElementById("receiptDate").value = dataHoje();
+    document.getElementById("selectedMonth").value = mesAtual();
+
+    atualizarTudo();
+
+    console.log("Abecassis Finance iniciado.");
+    console.log("Saldo disponível:", formatoEuro.format(calcularSaldo()));
+};
