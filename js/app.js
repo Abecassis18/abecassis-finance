@@ -46,6 +46,10 @@ let investimentos = carregar("abecassisInvestimentos", []);
 let categorias = carregar("abecassisCategorias", null);
 
 let indiceEmEdicao = null;
+let investimentoEmEdicaoId = null;
+let orcamentosLazer = carregar("abecassisOrcamentosLazer", {});
+let mesOrcamentoSelecionado = mesAtual();
+if (!orcamentosLazer || typeof orcamentosLazer !== "object") orcamentosLazer = {};
 
 if (!Array.isArray(movimentos)) movimentos = [];
 if (!Array.isArray(investimentos)) investimentos = [];
@@ -287,56 +291,38 @@ const investmentForm = document.getElementById("investmentForm");
 
 investmentForm.addEventListener("submit", function(event) {
     event.preventDefault();
-
     const nome = document.getElementById("investmentName").value.trim();
-    const plataforma = document.getElementById("investmentPlatform").value;
+    const plataforma = document.getElementById("investmentPlatform").value.trim();
     const tipo = document.getElementById("investmentType").value;
     const capital = numero(document.getElementById("investmentCapital").value);
     const dataEntrada = document.getElementById("investmentStartDate").value;
     const vencimento = document.getElementById("investmentMaturity").value;
     const rentabilidade = numero(document.getElementById("investmentReturn").value);
+    if (!nome || !plataforma || !tipo || capital <= 0 || !dataEntrada) { alert("Preenche os campos obrigatórios do investimento."); return; }
 
-    if (!nome || !plataforma || !tipo || capital <= 0 || !dataEntrada) {
-        alert("Preenche os campos obrigatórios do investimento.");
-        return;
+    if (investimentoEmEdicaoId) {
+        const inv = investimentos.find(i => String(i.id) === String(investimentoEmEdicaoId));
+        if (!inv) return;
+        if (capital < numero(inv.capitalDevolvido)) { alert("O capital não pode ser inferior ao montante já recuperado."); return; }
+        Object.assign(inv, { nome, plataforma, tipo, capital, dataEntrada, vencimento, rentabilidade });
+        const inicial = movimentos.find(m => String(m.investimentoId) === String(inv.id) && m.tipo === "investimento");
+        if (inicial) Object.assign(inicial, { descricao: `Investimento: ${nome}`, categoria: tipo, valor: capital, data: dataEntrada });
+        cancelarEdicaoInvestimento(); guardarInvestimentos(); guardarMovimentos(); atualizarTudo(); alert("Investimento atualizado com sucesso!"); return;
     }
 
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-    const investimento = {
-        id,
-        nome,
-        plataforma,
-        tipo,
-        capital,
-        dataEntrada,
-        vencimento,
-        rentabilidade,
-        rendimentosRecebidos: 0,
-        capitalDevolvido: 0,
-        estado: "Ativo",
-        movimentoCapitalRegistado: true
-    };
-
-    investimentos.push(investimento);
-
-    criarMovimento(
-        "investimento",
-        `Investimento: ${nome}`,
-        tipo,
-        capital,
-        dataEntrada,
-        id
-    );
-
-    guardarInvestimentos();
-    guardarMovimentos();
-
-    investmentForm.reset();
-    atualizarTudo();
-
-    alert("Investimento registado com sucesso!");
+    investimentos.push({ id, nome, plataforma, tipo, capital, dataEntrada, vencimento, rentabilidade, rendimentosRecebidos: 0, capitalDevolvido: 0, estado: "Ativo", movimentoCapitalRegistado: true });
+    criarMovimento("investimento", `Investimento: ${nome}`, tipo, capital, dataEntrada, id);
+    guardarInvestimentos(); guardarMovimentos(); investmentForm.reset(); atualizarTudo(); alert("Investimento registado com sucesso!");
 });
+
+function cancelarEdicaoInvestimento() {
+    investimentoEmEdicaoId = null;
+    investmentForm.reset();
+    document.getElementById("investmentReturn").value = "0";
+    document.getElementById("investmentSubmitButton").textContent = "Registar investimento";
+    document.getElementById("cancelInvestmentEdit").hidden = true;
+}
 
 // 11. ATUALIZAR LISTA DE INVESTIMENTOS
 
@@ -378,18 +364,19 @@ function atualizarListaInvestimentos() {
         ];
 
         valores.forEach(function(valor) {
-            const coluna = document.createElement("td");
-            coluna.textContent = valor;
-            linha.appendChild(coluna);
+            const coluna = document.createElement("td"); coluna.textContent = valor; linha.appendChild(coluna);
         });
-
+        const acoes = document.createElement("td");
+        const editar = document.createElement("button"); editar.type = "button"; editar.className = "edit-button"; editar.dataset.investmentId = investimento.id; editar.textContent = "Editar";
+        const eliminar = document.createElement("button"); eliminar.type = "button"; eliminar.className = "delete-button"; eliminar.dataset.investmentId = investimento.id; eliminar.textContent = "Eliminar";
+        acoes.append(editar, eliminar); linha.appendChild(acoes);
         lista.appendChild(linha);
     });
 
     if (investimentos.length === 0) {
         const linha = document.createElement("tr");
         const coluna = document.createElement("td");
-        coluna.colSpan = 8;
+        coluna.colSpan = 9;
         coluna.textContent = "Ainda não existem investimentos registados.";
         coluna.style.textAlign = "center";
         coluna.style.padding = "20px";
@@ -399,6 +386,31 @@ function atualizarListaInvestimentos() {
 
     guardarInvestimentos();
 }
+
+document.getElementById("investmentList").addEventListener("click", function(event) {
+    const botao = event.target.closest("button");
+    if (!botao?.dataset.investmentId) return;
+    const inv = investimentos.find(i => String(i.id) === String(botao.dataset.investmentId));
+    if (!inv) return;
+    if (botao.classList.contains("edit-button")) {
+        investimentoEmEdicaoId = inv.id;
+        document.getElementById("investmentName").value = inv.nome || "";
+        document.getElementById("investmentPlatform").value = inv.plataforma || "";
+        document.getElementById("investmentType").value = inv.tipo || "P2P";
+        document.getElementById("investmentCapital").value = inv.capital;
+        document.getElementById("investmentStartDate").value = inv.dataEntrada || "";
+        document.getElementById("investmentMaturity").value = inv.vencimento || "";
+        document.getElementById("investmentReturn").value = inv.rentabilidade || 0;
+        document.getElementById("investmentSubmitButton").textContent = "Guardar alterações";
+        document.getElementById("cancelInvestmentEdit").hidden = false;
+        document.getElementById("investmentForm").scrollIntoView({behavior:"smooth",block:"center"});
+    } else if (botao.classList.contains("delete-button")) {
+        if (!confirm(`Eliminar «${inv.nome}» e todos os movimentos associados? Esta ação não pode ser desfeita.`)) return;
+        movimentos = movimentos.filter(m => String(m.investimentoId) !== String(inv.id));
+        investimentos = investimentos.filter(i => String(i.id) !== String(inv.id));
+        guardarInvestimentos(); guardarMovimentos(); atualizarTudo();
+    }
+});
 
 // 12. PREENCHER A LISTA DE INVESTIMENTOS NO FORMULÁRIO DE RECEBIMENTOS
 
@@ -942,13 +954,8 @@ document.getElementById("movementsList").addEventListener("click", function(even
 
         if (!movimento) return;
 
-        // Movimentos ligados a investimentos são protegidos
-        // para manter os valores do investimento sincronizados.
-        if (movimento.investimentoId) {
-            alert(
-                "Este movimento está associado a um investimento. " +
-                "Não o alteres diretamente no histórico."
-            );
+        if (movimento.investimentoId && movimento.tipo === "investimento") {
+            alert("Para alterar o capital inicial, utiliza a edição do investimento.");
             return;
         }
 
@@ -968,8 +975,13 @@ document.getElementById("movementsList").addEventListener("click", function(even
 
         if (botao.classList.contains("delete-button")) {
             if (confirm("Tens a certeza de que queres eliminar este movimento?")) {
+                if (movimento.investimentoId) {
+                    const inv = investimentos.find(i => String(i.id) === String(movimento.investimentoId));
+                    if (inv && movimento.tipo === "capital_recuperado") inv.capitalDevolvido = Math.max(0, numero(inv.capitalDevolvido) - numero(movimento.valor));
+                    if (inv && movimento.tipo === "rendimento_investimento") inv.rendimentosRecebidos = Math.max(0, numero(inv.rendimentosRecebidos) - numero(movimento.valor));
+                }
                 movimentos.splice(indice, 1);
-                guardarMovimentos();
+                guardarInvestimentos(); guardarMovimentos();
                 atualizarTudo();
             }
         }
@@ -996,15 +1008,18 @@ movementForm.addEventListener("submit", function(event) {
         return;
     }
 
+    const anterior = indiceEmEdicao !== null ? movimentos[indiceEmEdicao] : null;
+    if (anterior?.investimentoId && tipo !== anterior.tipo) { alert("Não podes alterar o tipo de um recebimento ligado a investimento."); return; }
+    const invLigado = anterior?.investimentoId ? investimentos.find(i => String(i.id) === String(anterior.investimentoId)) : null;
+    if (invLigado && tipo === "capital_recuperado") {
+        const devolvidoNovo = numero(invLigado.capitalDevolvido) - numero(anterior.valor) + valor;
+        if (devolvidoNovo > numero(invLigado.capital) + 0.001) { alert("O valor ultrapassa o capital ainda por recuperar."); return; }
+        invLigado.capitalDevolvido = Math.max(0, devolvidoNovo);
+    }
+    if (invLigado && tipo === "rendimento_investimento") invLigado.rendimentosRecebidos = Math.max(0, numero(invLigado.rendimentosRecebidos) - numero(anterior.valor) + valor);
     const novoMovimento = {
-        id: movimentos[indiceEmEdicao]?.id ||
-            `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-        tipo,
-        descricao,
-        categoria,
-        valor,
-        data,
-        investimentoId: null
+        id: anterior?.id || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        tipo, descricao, categoria, valor, data, investimentoId: anterior?.investimentoId || null
     };
 
     if (indiceEmEdicao !== null) {
@@ -1015,6 +1030,7 @@ movementForm.addEventListener("submit", function(event) {
 
     indiceEmEdicao = null;
 
+    guardarInvestimentos();
     guardarMovimentos();
     movementForm.reset();
     atualizarCategorias();
@@ -1043,42 +1059,41 @@ document.getElementById("closeModal").addEventListener("click", function() {
 
 // 21. ORÇAMENTO DE LAZER
 
-function atualizarOrcamentoLazer() {
-    const limite = 150;
-    let gasto = 0;
-
-    movimentos.forEach(function(movimento) {
-        if (
-            movimento.tipo === "despesa" &&
-            movimento.categoria === "Lazer" &&
-            movimento.data &&
-            movimento.data.startsWith(mesAtual())
-        ) {
-            gasto += numero(movimento.valor);
-        }
-    });
-
-    const disponivel = limite - gasto;
-    const percentagem = (gasto / limite) * 100;
-
-    document.getElementById("leisureLimit").textContent =
-        formatoEuro.format(limite);
-
-    document.getElementById("leisureSpent").textContent =
-        formatoEuro.format(gasto);
-
-    document.getElementById("leisureRemaining").textContent =
-        formatoEuro.format(disponivel) + " disponíveis";
-
-    document.getElementById("leisurePercentage").textContent =
-        `${percentagem.toFixed(2)}% utilizado`;
-
-    document.getElementById("leisureProgress").style.width =
-        `${Math.min(Math.max(percentagem, 0), 100)}%`;
+function obterLimiteLazer(mes = mesOrcamentoSelecionado) {
+    const valor = Number(orcamentosLazer[mes]);
+    return Number.isFinite(valor) && valor >= 0 ? valor : 150;
 }
-
-
-
+function guardarOrcamentosLazer() {
+    localStorage.setItem("abecassisOrcamentosLazer", JSON.stringify(orcamentosLazer));
+    if (window.abecassisCloudReady && window.guardarOrcamentosLazerNuvem) window.guardarOrcamentosLazerNuvem(orcamentosLazer);
+}
+function atualizarOrcamentoLazer() {
+    const mes = document.getElementById("leisureMonth")?.value || mesOrcamentoSelecionado || mesAtual();
+    mesOrcamentoSelecionado = mes;
+    const limite = obterLimiteLazer(mes);
+    let gasto = 0;
+    movimentos.forEach(m => { if (m.tipo === "despesa" && m.categoria === "Lazer" && m.data?.startsWith(mes)) gasto += numero(m.valor); });
+    const disponivel = limite - gasto;
+    const percentagem = limite > 0 ? gasto / limite * 100 : (gasto > 0 ? 100 : 0);
+    document.getElementById("leisureLimit").textContent = formatoEuro.format(limite);
+    document.getElementById("leisureSpent").textContent = formatoEuro.format(gasto);
+    document.getElementById("leisureRemaining").textContent = formatoEuro.format(disponivel) + " disponíveis";
+    document.getElementById("leisurePercentage").textContent = `${percentagem.toFixed(2)}% utilizado`;
+    document.getElementById("leisureProgress").style.width = `${Math.min(Math.max(percentagem,0),100)}%`;
+    document.getElementById("leisureBudgetAmount").value = limite;
+}
+const leisureMonth = document.getElementById("leisureMonth");
+leisureMonth.value = mesAtual();
+leisureMonth.addEventListener("change", atualizarOrcamentoLazer);
+document.getElementById("leisureBudgetForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const mes = leisureMonth.value || mesAtual();
+    const valor = Number(document.getElementById("leisureBudgetAmount").value);
+    if (!Number.isFinite(valor) || valor < 0) { alert("Indica um limite válido (zero ou superior)."); return; }
+    orcamentosLazer[mes] = valor;
+    guardarOrcamentosLazer(); atualizarOrcamentoLazer();
+    alert(`Limite de lazer de ${mes} guardado.`);
+});
 
 // 25. DASHBOARD — PATRIMÓNIO, INDICADORES, GRÁFICOS E MOVIMENTOS RECENTES
 let graficoPatrimonio = null;
@@ -1231,6 +1246,10 @@ document.getElementById("filterCategory").addEventListener("change", atualizarHi
 // O módulo cloud-sync.js chama esta função depois de obter os dados do Supabase.
 
 window.inicializarAppComDados = function() {
+    if (window.abecassisOrcamentosNuvem) {
+        orcamentosLazer = { ...orcamentosLazer, ...window.abecassisOrcamentosNuvem };
+        localStorage.setItem("abecassisOrcamentosLazer", JSON.stringify(orcamentosLazer));
+    }
     prepararTiposMovimento();
     migrarInvestimentosAntigos();
 
