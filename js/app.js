@@ -577,14 +577,20 @@ function atualizarPainel() {
         if (movimento.tipo === "rendimento_investimento") juros += valor;
     });
 
-    document.getElementById("saldoAtual").textContent =
-        formatoEuro.format(calcularSaldo());
+    // Compatibilidade com o novo dashboard e com os IDs antigos.
+    // O dashboard novo usa dashCash/dashInterest/dashExpenses.
+    const saldoAtual = formatoEuro.format(calcularSaldo());
+    const totalReceitas = formatoEuro.format(receitas + juros);
+    const totalDespesas = formatoEuro.format(despesas);
 
-    document.getElementById("totalReceitas").textContent =
-        formatoEuro.format(receitas + juros);
+    const campoSaldo = document.getElementById("saldoAtual");
+    if (campoSaldo) campoSaldo.textContent = saldoAtual;
 
-    document.getElementById("totalDespesas").textContent =
-        formatoEuro.format(despesas);
+    const campoReceitas = document.getElementById("totalReceitas");
+    if (campoReceitas) campoReceitas.textContent = totalReceitas;
+
+    const campoDespesas = document.getElementById("totalDespesas");
+    if (campoDespesas) campoDespesas.textContent = totalDespesas;
 }
 
 
