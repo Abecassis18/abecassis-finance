@@ -1072,6 +1072,122 @@ function atualizarOrcamentoLazer() {
 }
 
 
+
+
+// 25. DASHBOARD — PATRIMÓNIO, INDICADORES, GRÁFICOS E MOVIMENTOS RECENTES
+let graficoPatrimonio = null;
+let graficoInvestimentos = null;
+
+function capitalEmAbertoAte(dataLimite) {
+    let aplicado = 0;
+    let recuperado = 0;
+    movimentos.forEach(m => {
+        if (!m.data || m.data > dataLimite) return;
+        if (m.tipo === "investimento") aplicado += numero(m.valor);
+        if (m.tipo === "capital_recuperado") recuperado += numero(m.valor);
+    });
+    return Math.max(0, aplicado - recuperado);
+}
+
+function atualizarDashboard() {
+    const saldo = calcularSaldo();
+    const capitalAberto = investimentos.reduce((total, inv) =>
+        total + Math.max(0, numero(inv.capital) - numero(inv.capitalDevolvido)), 0);
+    const juros = movimentos.reduce((total, m) =>
+        total + (m.tipo === "rendimento_investimento" ? numero(m.valor) : 0), 0);
+    const despesas = movimentos.reduce((total, m) =>
+        total + (m.tipo === "despesa" ? numero(m.valor) : 0), 0);
+
+    document.getElementById("netWorthValue").textContent = formatoEuro.format(saldo + capitalAberto);
+    document.getElementById("dashCash").textContent = formatoEuro.format(saldo);
+    document.getElementById("dashInvested").textContent = formatoEuro.format(capitalAberto);
+    document.getElementById("dashInterest").textContent = formatoEuro.format(juros);
+    document.getElementById("dashExpenses").textContent = formatoEuro.format(despesas);
+
+    const recentes = movimentos.slice().sort((a,b) =>
+        String(b.data || "").localeCompare(String(a.data || ""))
+    ).slice(0,5);
+    const lista = document.getElementById("recentMovementsList");
+    lista.innerHTML = "";
+    if (!recentes.length) {
+        lista.innerHTML = '<tr><td colspan="4" class="empty">Ainda não existem movimentos registados.</td></tr>';
+    } else {
+        recentes.forEach(m => {
+            const positivo = ["receita","capital_recuperado","rendimento_investimento"].includes(m.tipo);
+            const tr = document.createElement("tr");
+            const data = m.data ? new Date(m.data + "T12:00:00").toLocaleDateString("pt-PT") : "—";
+            const valor = `${positivo ? "+" : "−"} ${formatoEuro.format(numero(m.valor))}`;
+            [data, m.descricao || "—", m.categoria || "—", valor].forEach((v,i) => {
+                const td = document.createElement("td");
+                td.textContent = v;
+                if (i===3) td.classList.add(positivo ? "recent-positive" : "recent-negative");
+                tr.appendChild(td);
+            });
+            lista.appendChild(tr);
+        });
+    }
+
+    atualizarGraficosDashboard();
+}
+
+function atualizarGraficosDashboard() {
+    if (typeof Chart === "undefined") return;
+    const agora = new Date();
+    const meses = [];
+    const valoresPatrimonio = [];
+    for (let i=5; i>=0; i--) {
+        const d = new Date(agora.getFullYear(), agora.getMonth()-i+1, 0);
+        const limite = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+        const chave = limite.slice(0,7);
+        const nome = d.toLocaleDateString("pt-PT", {month:"short"}).replace(".","");
+        meses.push(nome.charAt(0).toUpperCase()+nome.slice(1));
+        valoresPatrimonio.push(calcularSaldoAte(limite) + capitalEmAbertoAte(limite));
+    }
+    const ctxPatrimonio = document.getElementById("patrimonyChart");
+    if (ctxPatrimonio) {
+        if (graficoPatrimonio) graficoPatrimonio.destroy();
+        graficoPatrimonio = new Chart(ctxPatrimonio, {
+            type:"line",
+            data:{labels:meses,datasets:[{data:valoresPatrimonio,label:"Património",borderColor:"#F87171",backgroundColor:"rgba(248,113,113,.13)",fill:true,tension:.35,pointRadius:3,pointBackgroundColor:"#FCA5A5"}]},
+            options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:"#D6A6AD"},grid:{display:false}},y:{ticks:{color:"#D6A6AD",callback:v=>new Intl.NumberFormat("pt-PT",{notation:"compact",style:"currency",currency:"EUR"}).format(v)},grid:{color:"rgba(252,165,165,.09)"}}}}
+        });
+    }
+    const distribuicao = {};
+    investimentos.forEach(inv => {
+        const aberto = Math.max(0,numero(inv.capital)-numero(inv.capitalDevolvido));
+        if (aberto>0) distribuicao[inv.tipo || "Outros"] = (distribuicao[inv.tipo || "Outros"] || 0)+aberto;
+    });
+    const ctxInvest = document.getElementById("investmentChart");
+    if (ctxInvest) {
+        if (graficoInvestimentos) graficoInvestimentos.destroy();
+        const labels = Object.keys(distribuicao);
+        const dados = Object.values(distribuicao);
+        graficoInvestimentos = new Chart(ctxInvest, {
+            type:"doughnut",
+            data:{labels:labels.length?labels:["Sem investimentos"],datasets:[{data:labels.length?dados:[1],backgroundColor:["#B91C3C","#F87171","#FCA5A5","#8F3550","#D97786","#6B263B"],borderColor:"#241018",borderWidth:3}]},
+            options:{responsive:true,maintainAspectRatio:false,cutout:"66%",plugins:{legend:{position:"bottom",labels:{color:"#FCE7EA",padding:14,usePointStyle:true,pointStyle:"circle"}}}}
+        });
+    }
+}
+
+// 26. NAVEGAÇÃO ENTRE SECÇÕES
+function abrirPagina(nome) {
+    document.querySelectorAll(".page-content [data-page]").forEach(sec => {
+        sec.classList.toggle("page-active", sec.dataset.page === nome);
+    });
+    document.querySelectorAll(".nav-item").forEach(botao => {
+        botao.classList.toggle("active", botao.dataset.page === nome);
+    });
+    window.scrollTo({top:0,behavior:"smooth"});
+}
+
+document.querySelectorAll(".nav-item").forEach(botao => {
+    botao.addEventListener("click", () => abrirPagina(botao.dataset.page));
+});
+document.querySelectorAll("[data-go-page]").forEach(botao => {
+    botao.addEventListener("click", () => abrirPagina(botao.dataset.goPage));
+});
+
 // 22. ATUALIZAR A APLICAÇÃO
 
 function atualizarTudo() {
@@ -1087,6 +1203,7 @@ function atualizarTudo() {
     atualizarResumoInvestimentos();
     atualizarSelecaoRecebimentos();
     atualizarFiltroCategorias();
+    atualizarDashboard();
 }
 
 
@@ -1118,6 +1235,7 @@ window.inicializarAppComDados = function() {
     document.getElementById("selectedMonth").value = mesAtual();
 
     atualizarTudo();
+    abrirPagina("dashboard");
 
     console.log("Abecassis Finance iniciado.");
     console.log("Saldo disponível:", formatoEuro.format(calcularSaldo()));
