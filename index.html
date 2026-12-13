@@ -5,6 +5,9 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>Abecassis Finance</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-512.png">
+<meta name="theme-color" content="#160D12">
 <link href="css/style.css?v=3" rel="stylesheet"/>
 </head>
 <body>
@@ -133,9 +136,8 @@
                     Rentabilidade (%)
                 </label>
 <input id="investmentReturn" min="0" step="0.01" type="number" value="0"/>
-<button type="submit">
-                    Registar investimento
-                </button>
+<button id="investmentSubmitButton" type="submit">Registar investimento</button>
+<button id="cancelInvestmentEdit" type="button" class="auth-secondary" hidden onclick="cancelarEdicaoInvestimento()">Cancelar edição</button>
 </form>
 <!-- REGISTAR RECEBIMENTOS -->
 <h3>Registar recebimento de investimento</h3>
@@ -185,6 +187,7 @@
 <th>Juros recebidos</th>
 <th>Capital devolvido</th>
 <th>Estado</th>
+<th>Ações</th>
 </tr>
 </thead>
 <tbody id="investmentList"></tbody>
@@ -231,6 +234,11 @@
 <!-- ORÇAMENTO DE LAZER -->
 <section class="panel" data-page="orcamento">
 <h2>Orçamento de lazer</h2>
+<form id="leisureBudgetForm" class="leisure-budget-controls">
+  <div><label for="leisureMonth">Mês</label><input id="leisureMonth" type="month" required></div>
+  <div><label for="leisureBudgetAmount">Limite de lazer (€)</label><input id="leisureBudgetAmount" type="number" min="0" step="0.01" required></div>
+  <button type="submit">Guardar limite do mês</button>
+</form>
 <div class="summary">
 <div class="summary-card">
 <h3>Limite mensal</h3>
@@ -303,7 +311,12 @@
 </main></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/auth.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="js/app.js?v=2"></script>
-<script src="js/cloud-sync.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="js/app.js?v=3"></script>
+<script src="js/cloud-sync.js?v=3"></script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(error => console.warn("Service worker não registado:", error)));
+}
+</script>
 </body>
 </html>
