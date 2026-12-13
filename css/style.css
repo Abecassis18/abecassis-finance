@@ -897,3 +897,8 @@ body { margin: 0; }
  .summary { grid-template-columns:1fr; }
  .investments-summary { grid-template-columns:1fr; }
 }
+
+/* IMPORTANTE: respeitar o atributo hidden mesmo quando um componente tem display definido no CSS. */
+[hidden] {
+    display: none !important;
+}
