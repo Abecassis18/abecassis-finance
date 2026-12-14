@@ -862,6 +862,12 @@ body { margin: 0; }
 /* Existing functional sections retain their forms and tables. */
 .page-content > .panel { margin-bottom:18px; }
 .page-content > .panel h2 { margin-bottom:22px; }
+/* O atributo hidden tem de prevalecer sobre display:grid/flex dos componentes. */
+[hidden],
+.auth-screen[hidden],
+#appShell[hidden] {
+    display: none !important;
+}
 .auth-screen { min-height:100vh;display:grid;place-items:center;padding:24px; }
 @media (max-width: 1000px) {
  .sidebar { width:210px;flex-basis:210px; }
