@@ -79,6 +79,8 @@
         return `abecassisCloudSyncConcluida_${userIdAtual}`;
     }
 
+    // Guarda uma cópia de segurança silenciosa no próprio navegador.
+    // O início de sessão/sincronização nunca deve iniciar um download automático.
     function criarBackupLocal() {
         const backup = {
             exportadoEm: new Date().toISOString(),
@@ -87,17 +89,8 @@
             categorias: JSON.parse(localStorage.getItem("abecassisCategorias") || "[]"),
             orcamentosLazer: JSON.parse(localStorage.getItem("abecassisOrcamentosLazer") || "{}")
         };
-        const blob = new Blob([JSON.stringify(backup, null, 2)], {
-            type: "application/json"
-        });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `abecassis-finance-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
+        localStorage.setItem("abecassisBackupAutomatico", JSON.stringify(backup));
+        console.info("Cópia de segurança local actualizada (sem descarregar ficheiros).");
     }
 
     function mapearMovimentoDaNuvem(row) {
@@ -282,7 +275,7 @@
 
             if (!temDadosFinanceirosNuvem && temDadosLocais) {
                 const importar = confirm(
-                    `A base de dados na nuvem ainda está vazia. Encontrei ${movimentosLocais.length} movimentos e ${investimentosLocais.length} investimentos guardados neste navegador.\n\nQueres criar primeiro uma cópia de segurança e importar estes dados para o Supabase?`
+                    `A base de dados na nuvem ainda está vazia. Encontrei ${movimentosLocais.length} movimentos e ${investimentosLocais.length} investimentos guardados neste navegador.\n\nQueres guardar uma cópia de segurança neste navegador e importar estes dados para o Supabase?`
                 );
                 if (importar) {
                     criarBackupLocal();
