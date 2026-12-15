@@ -15,6 +15,11 @@
     let temporizadorSync = null;
     let sincronizacaoEmCurso = Promise.resolve();
     let dadosCarregadosDaNuvem = false;
+    let carregamentoContaEmCurso = null;
+
+    // Estado global explícito: o dashboard só deve considerar a nuvem pronta
+    // depois de a sessão e os três conjuntos de dados terem sido recuperados.
+    window.abecassisCloudReady = false;
 
     window.guardarOrcamentosLazerNuvem = async function(orcamentos) {
         const { error } = await supabase.auth.updateUser({
@@ -254,12 +259,16 @@
     };
 
     async function carregarConta(user) {
-        if (!user?.id || user.id === userIdAtual) return;
+        if (!user?.id) return;
+        if (user.id === userIdAtual && dadosCarregadosDaNuvem) return;
+        if (carregamentoContaEmCurso) return carregamentoContaEmCurso;
+
         userIdAtual = user.id;
         window.abecassisOrcamentosNuvem = user.user_metadata?.abecassis_orcamentos_lazer || {};
         dadosCarregadosDaNuvem = false;
         window.abecassisCloudReady = false;
 
+        carregamentoContaEmCurso = (async () => {
         try {
             const nuvem = await obterDadosNuvem();
             const temDadosFinanceirosNuvem = nuvem.movimentos.length || nuvem.investimentos.length;
@@ -323,6 +332,16 @@
 
             // Verificação final: nunca enviar IDs vazios ou repetidos para a tabela movimentos.
             normalizarIdsMovimentos(movimentos);
+
+            // Persistir imediatamente a cópia recuperada da nuvem antes de redesenhar o ecrã.
+            // Assim, um erro visual posterior não deixa o navegador com listas vazias.
+            localStorage.setItem("abecassisMovimentos", JSON.stringify(movimentos));
+            localStorage.setItem("abecassisInvestimentos", JSON.stringify(investimentos));
+            localStorage.setItem("abecassisCategorias", JSON.stringify(categorias));
+            localStorage.setItem("abecassisOrcamentosLazer", JSON.stringify(
+                window.abecassisOrcamentosNuvem || {}
+            ));
+
             dadosCarregadosDaNuvem = true;
             window.abecassisCloudReady = true;
             window.inicializarAppComDados();
@@ -330,11 +349,37 @@
         } catch (erro) {
             console.error("Erro ao carregar dados do Supabase:", erro);
             userIdAtual = null;
-            alert("Não foi possível carregar os dados da nuvem. Não fiz alterações aos dados locais. Verifica as tabelas e as políticas RLS no Supabase.");
+            dadosCarregadosDaNuvem = false;
+            window.abecassisCloudReady = false;
+            alert("Não foi possível carregar os dados da nuvem. Os dados remotos não foram alterados. Verifica a ligação e as políticas RLS no Supabase.");
+        } finally {
+            carregamentoContaEmCurso = null;
         }
+        })();
+
+        return carregamentoContaEmCurso;
     }
 
+    // Primeiro instala o listener; depois consulta a sessão já existente.
+    // Isto elimina a corrida em que INITIAL_SESSION chega antes deste módulo
+    // estar pronto e deixa o dashboard permanentemente com valores a zero.
     window.addEventListener("abecassis:authenticated", event => {
-        carregarConta(event.detail.user);
+        const user = event.detail?.user;
+        if (user) carregarConta(user);
     });
+
+    (async function recuperarSessaoAoArrancar() {
+        try {
+            const { data, error } = await supabase.auth.getSession();
+            if (error) throw error;
+            if (data?.session?.user) {
+                console.info("Abecassis Finance: sessão recuperada no arranque; a carregar dados da nuvem.");
+                await carregarConta(data.session.user);
+            } else {
+                console.info("Abecassis Finance: nenhuma sessão activa no arranque.");
+            }
+        } catch (erro) {
+            console.error("Abecassis Finance: falha ao recuperar sessão no arranque:", erro);
+        }
+    })();
 })();
