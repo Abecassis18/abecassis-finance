@@ -8,25 +8,32 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-512.png">
 <meta name="theme-color" content="#160D12">
-<link href="css/style.css?v=4" rel="stylesheet"/>
+<link href="css/style.css?v=5" rel="stylesheet"/>
 </head>
 <body>
 <!-- AUTENTICAÇÃO SUPABASE -->
 <section class="auth-screen" id="authScreen">
-<div class="auth-card">
-<p class="auth-eyebrow">ABECASSIS FINANCE</p>
-<h1>Bem-vindo</h1>
-<p class="auth-description">Inicia sessão ou cria a tua conta para acederes à tua área financeira.</p>
-<form id="authForm">
-<label for="authEmail">E-mail</label>
-<input autocomplete="email" id="authEmail" placeholder="o-teu@email.com" required="" type="email"/>
-<label for="authPassword">Palavra-passe</label>
-<input autocomplete="current-password" id="authPassword" minlength="6" placeholder="Mínimo de 6 caracteres" required="" type="password"/>
-<button id="signInButton" type="submit">Iniciar sessão</button>
-<button class="auth-secondary" id="signUpButton" type="button">Criar conta</button>
-</form>
-<p aria-live="polite" class="auth-message" id="authMessage" role="status"></p>
-</div>
+  <div class="auth-card">
+    <div class="auth-brand">
+      <img src="icons/icon-192.png" alt="AF Performance" class="auth-logo"/>
+      <div class="auth-brand-name"><strong>ABECASSIS</strong><span>FINANCE</span></div>
+    </div>
+    <div class="auth-heading">
+      <p class="auth-eyebrow">GESTÃO FINANCEIRA PESSOAL</p>
+      <h1>Bem-vindo de volta</h1>
+      <p class="auth-description">Inicia sessão para consultares o teu património e acompanhares os teus investimentos.</p>
+    </div>
+    <form id="authForm" class="auth-form">
+      <label for="authEmail">E-mail</label>
+      <input autocomplete="username" id="authEmail" placeholder="o-teu@email.com" required="" type="email"/>
+      <label for="authPassword">Palavra-passe</label>
+      <input autocomplete="current-password" id="authPassword" minlength="6" placeholder="A tua palavra-passe" required="" type="password"/>
+      <button id="signInButton" type="submit">Iniciar sessão</button>
+      <button class="auth-secondary" id="signUpButton" type="button">Criar conta</button>
+    </form>
+    <p aria-live="polite" class="auth-message" id="authMessage" role="status">A verificar a sessão...</p>
+    <p class="auth-footnote">Os teus dados financeiros são privados e sincronizados na tua conta.</p>
+  </div>
 </section>
 <div hidden="" id="appShell"><div class="app-layout"><aside class="sidebar"><div class="sidebar-brand"><span class="brand-symbol">A</span><div><strong>ABECASSIS</strong><small>FINANCE</small></div></div><nav aria-label="Navegação principal" class="side-nav"><button class="nav-item active" data-page="dashboard" type="button"><span class="nav-icon">▦</span>Dashboard</button><button class="nav-item" data-page="mensal" type="button"><span class="nav-icon">◷</span>Visão mensal</button><button class="nav-item" data-page="investimentos" type="button"><span class="nav-icon">↗</span>Investimentos</button><button class="nav-item" data-page="movimentos" type="button"><span class="nav-icon">⇄</span>Movimentos</button><button class="nav-item" data-page="orcamento" type="button"><span class="nav-icon">◎</span>Orçamento</button></nav><div class="sidebar-bottom"><span class="status-dot"></span>Dados sincronizados na nuvem</div></aside><div class="workspace"><header class="topbar">
 <div>
@@ -311,11 +318,11 @@
 </main></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/auth.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="js/app.js?v=4"></script>
-<script src="js/cloud-sync.js?v=4"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="js/app.js?v=5"></script>
+<script src="js/cloud-sync.js?v=5"></script>
 <script>
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(error => console.warn("Service worker não registado:", error)));
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(error => console.warn("Service worker não registado:", error)));
 }
 </script>
 </body>
