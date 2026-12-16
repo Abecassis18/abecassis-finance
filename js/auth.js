@@ -138,7 +138,10 @@ supabaseClient.auth.onAuthStateChange((_event, session) => {
     const { data, error } = await supabaseClient.auth.getSession();
 
     if (error) {
-        mostrarMensagem("Não foi possível verificar a sessão: " + error.message, true);
+        console.warn("Sessão local inválida ou expirada; será necessário iniciar sessão novamente:", error);
+        // Limpa apenas a sessão guardada neste navegador; não apaga dados financeiros na nuvem.
+        await supabaseClient.auth.signOut({ scope: "local" });
+        mostrarMensagem("A sessão expirou. Inicia sessão novamente para sincronizar os teus dados.", true);
         mostrarAplicacao(null);
         return;
     }
