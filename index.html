@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-512.png">
 <meta name="theme-color" content="#160D12">
-<link href="css/style.css?v=6" rel="stylesheet"/>
+<link href="css/style.css?v=5" rel="stylesheet"/>
 </head>
 <body>
 <!-- AUTENTICAÇÃO SUPABASE -->
@@ -43,7 +43,14 @@
 <button class="auth-signout" id="signOutButton" type="button">Terminar sessão</button>
 </header><main class="page-content">
 <!-- PAINEL PRINCIPAL -->
-<section class="dashboard-page" data-page="dashboard"><section class="net-worth-card"><div class="net-worth-copy"><span class="eyebrow">PATRIMÓNIO FINANCEIRO</span><h2 id="netWorthValue">0,00 €</h2><p>Saldo disponível + capital investido por recuperar</p></div><div class="net-worth-mark">€</div></section><div class="dashboard-kpis"><article class="dashboard-kpi"><span>Saldo disponível</span><strong id="dashCash">0,00 €</strong><small>Dinheiro disponível</small></article><article class="dashboard-kpi"><span>Capital investido</span><strong id="dashInvested">0,00 €</strong><small>Por recuperar</small></article><article class="dashboard-kpi"><span>Juros recebidos</span><strong id="dashInterest">0,00 €</strong><small>Rendimento acumulado</small></article><article class="dashboard-kpi"><span>Despesas</span><strong id="dashExpenses">0,00 €</strong><small>Despesas registadas</small></article></div><div class="dashboard-charts"><section class="chart-card"><div class="section-heading"><h3>Evolução do património</h3><span>Últimos seis meses</span></div><div class="chart-wrap"><canvas id="patrimonyChart"></canvas></div></section><section class="chart-card"><div class="section-heading"><h3>Distribuição dos investimentos</h3><span>Capital em aberto por tipo</span></div><div class="chart-wrap"><canvas id="investmentChart"></canvas></div></section></div><section class="recent-card"><div class="section-heading"><h3>Movimentos recentes</h3><button class="text-button" data-go-page="movimentos" type="button">Ver todos</button></div><div class="table-container recent-table"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead><tbody id="recentMovementsList"><tr><td colspan="4">Ainda sem movimentos.</td></tr></tbody></table></div></section></section>
+<section class="dashboard-page" data-page="dashboard"><section class="net-worth-card"><div class="net-worth-copy"><span class="eyebrow">PATRIMÓNIO FINANCEIRO</span><h2 id="netWorthValue">0,00 €</h2><p>Saldo disponível + capital investido por recuperar</p></div><div class="net-worth-mark">€</div></section><div class="dashboard-kpis"><article class="dashboard-kpi"><span>Saldo disponível</span><strong id="dashCash">0,00 €</strong><small>Dinheiro disponível</small></article><article class="dashboard-kpi"><span>Capital investido</span><strong id="dashInvested">0,00 €</strong><small>Por recuperar</small></article><article class="dashboard-kpi"><span>Juros recebidos</span><strong id="dashInterest">0,00 €</strong><small>Rendimento acumulado</small></article><article class="dashboard-kpi"><span>Despesas</span><strong id="dashExpenses">0,00 €</strong><small>Despesas registadas</small></article></div><section class="initial-balance-panel">
+<div class="initial-balance-copy"><h3>Saldo inicial</h3><p>Altera o valor de partida dos teus cálculos. Os movimentos e investimentos não serão apagados.</p></div>
+<form id="initialBalanceForm" class="initial-balance-form">
+<label for="initialBalanceInput">Saldo inicial (€)</label>
+<input id="initialBalanceInput" type="number" step="0.01" value="1000" required>
+<button type="submit">Guardar saldo inicial</button>
+</form>
+</section><div class="dashboard-charts"><section class="chart-card"><div class="section-heading"><h3>Evolução do património</h3><span>Últimos seis meses</span></div><div class="chart-wrap"><canvas id="patrimonyChart"></canvas></div></section><section class="chart-card"><div class="section-heading"><h3>Distribuição dos investimentos</h3><span>Capital em aberto por tipo</span></div><div class="chart-wrap"><canvas id="investmentChart"></canvas></div></section></div><section class="recent-card"><div class="section-heading"><h3>Movimentos recentes</h3><button class="text-button" data-go-page="movimentos" type="button">Ver todos</button></div><div class="table-container recent-table"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead><tbody id="recentMovementsList"><tr><td colspan="4">Ainda sem movimentos.</td></tr></tbody></table></div></section></section>
 <!-- VISÃO FINANCEIRA MENSAL -->
 <section class="panel" data-page="mensal">
 <h2>Visão financeira mensal</h2>
@@ -318,8 +325,8 @@
 </main></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/auth.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="js/app.js?v=6"></script>
-<script src="js/cloud-sync.js?v=6"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="js/app.js?v=5"></script>
+<script src="js/cloud-sync.js?v=5"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(error => console.warn("Service worker não registado:", error)));
