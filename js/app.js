@@ -6,7 +6,10 @@
 
 // 1. CONFIGURAÇÕES
 
-const saldoInicial = 1000;
+let saldoInicial = (() => {
+    const guardado = Number(localStorage.getItem("abecassisSaldoInicial"));
+    return Number.isFinite(guardado) ? guardado : 1000;
+})();
 
 const formatoEuro = new Intl.NumberFormat("pt-PT", {
     style: "currency",
@@ -259,6 +262,15 @@ function migrarInvestimentosAntigos() {
 }
 
 // 9. SALDO DISPONÍVEL
+
+window.definirSaldoInicialLocal = function(valor) {
+    const numeroSaldo = Number(valor);
+    if (!Number.isFinite(numeroSaldo)) return;
+    saldoInicial = numeroSaldo;
+    localStorage.setItem("abecassisSaldoInicial", String(numeroSaldo));
+    const campo = document.getElementById("initialBalanceInput");
+    if (campo) campo.value = numeroSaldo;
+};
 
 function calcularSaldo() {
     let saldo = saldoInicial;
@@ -1265,3 +1277,30 @@ window.inicializarAppComDados = function() {
     console.log("Abecassis Finance iniciado.");
     console.log("Saldo disponível:", formatoEuro.format(calcularSaldo()));
 };
+
+
+// 21. SALDO INICIAL — DEFINIÇÃO EDITÁVEL PELO UTILIZADOR
+const initialBalanceForm = document.getElementById("initialBalanceForm");
+const initialBalanceInput = document.getElementById("initialBalanceInput");
+if (initialBalanceForm && initialBalanceInput) {
+    initialBalanceInput.value = saldoInicial;
+    initialBalanceForm.addEventListener("submit", async function(event) {
+        event.preventDefault();
+        const valor = Number(initialBalanceInput.value);
+        if (!Number.isFinite(valor)) {
+            alert("Indica um saldo inicial válido.");
+            return;
+        }
+        if (!confirm(`Confirmas o novo saldo inicial de ${formatoEuro.format(valor)}? Os movimentos e investimentos existentes não serão apagados.`)) return;
+        window.definirSaldoInicialLocal(valor);
+        atualizarTudo();
+        if (window.guardarSaldoInicialNuvem) {
+            const sucesso = await window.guardarSaldoInicialNuvem(valor);
+            if (!sucesso) {
+                alert("O saldo foi actualizado neste navegador, mas não foi possível confirmar a sincronização na nuvem. Verifica a ligação antes de usar outro dispositivo.");
+                return;
+            }
+        }
+        alert("Saldo inicial actualizado e sincronizado.");
+    });
+}
