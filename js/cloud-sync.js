@@ -28,6 +28,17 @@
         if (error) console.error("Erro ao guardar limites de lazer na nuvem:", error);
     };
 
+    window.guardarSaldoInicialNuvem = async function(valor) {
+        const { error } = await supabase.auth.updateUser({
+            data: { abecassis_saldo_inicial: Number(valor) }
+        });
+        if (error) {
+            console.error("Erro ao guardar saldo inicial na nuvem:", error);
+            return false;
+        }
+        return true;
+    };
+
     function gerarIdSeguro() {
         if (window.crypto && typeof window.crypto.randomUUID === "function") {
             return window.crypto.randomUUID();
@@ -197,21 +208,11 @@
         }
     }
 
-    async function sincronizarInvestimentos() {
+    async function sincronizarInvestimentosSemEliminar() {
         const rows = investimentos.map(mapearInvestimentoParaNuvem);
         if (rows.length) {
             const { error } = await supabase.from("investimentos")
                 .upsert(rows, { onConflict: "id,user_id" });
-            if (error) throw error;
-        }
-        const { data: remotos, error: erroLeitura } = await supabase
-            .from("investimentos").select("id").eq("user_id", userIdAtual);
-        if (erroLeitura) throw erroLeitura;
-        const idsLocais = new Set(investimentos.map(i => String(i.id)));
-        const idsRemover = (remotos || []).filter(r => !idsLocais.has(String(r.id))).map(r => r.id);
-        for (const id of idsRemover) {
-            const { error } = await supabase.from("investimentos")
-                .delete().eq("user_id", userIdAtual).eq("id", id);
             if (error) throw error;
         }
     }
@@ -227,7 +228,8 @@
             .from("movimentos").select("id").eq("user_id", userIdAtual);
         if (erroLeitura) throw erroLeitura;
         const idsLocais = new Set(movimentos.map(m => String(m.id)));
-        const idsRemover = (remotos || []).filter(r => !idsLocais.has(String(r.id))).map(r => r.id);
+        const idsRemover = (remotos || [])
+            .filter(r => !idsLocais.has(String(r.id))).map(r => r.id);
         for (const id of idsRemover) {
             const { error } = await supabase.from("movimentos")
                 .delete().eq("user_id", userIdAtual).eq("id", id);
@@ -235,12 +237,29 @@
         }
     }
 
+    async function eliminarInvestimentosRemovidos() {
+        const { data: remotos, error: erroLeitura } = await supabase
+            .from("investimentos").select("id").eq("user_id", userIdAtual);
+        if (erroLeitura) throw erroLeitura;
+        const idsLocais = new Set(investimentos.map(i => String(i.id)));
+        const idsRemover = (remotos || [])
+            .filter(r => !idsLocais.has(String(r.id))).map(r => r.id);
+        for (const id of idsRemover) {
+            const { error } = await supabase.from("investimentos")
+                .delete().eq("user_id", userIdAtual).eq("id", id);
+            if (error) throw error;
+        }
+    }
+
     async function sincronizarTudo() {
         if (!userIdAtual || !dadosCarregadosDaNuvem) return;
-        // A ordem respeita a chave estrangeira movimentos -> investimentos.
         await sincronizarCategorias();
-        await sincronizarInvestimentos();
+        // Primeiro garantir que investimentos novos existem para satisfazer referências.
+        await sincronizarInvestimentosSemEliminar();
+        // Depois apagar movimentos removidos (incluindo os ligados a investimentos).
         await sincronizarMovimentos();
+        // Só no fim apagar investimentos que já não têm movimentos associados.
+        await eliminarInvestimentosRemovidos();
         localStorage.setItem(chaveSincronizacaoConcluida(), "true");
         console.info("Abecassis Finance: sincronização concluída com o Supabase.");
     }
@@ -265,6 +284,10 @@
 
         userIdAtual = user.id;
         window.abecassisOrcamentosNuvem = user.user_metadata?.abecassis_orcamentos_lazer || {};
+        const saldoNuvem = user.user_metadata?.abecassis_saldo_inicial;
+        const saldoConta = (saldoNuvem !== undefined && saldoNuvem !== null && Number.isFinite(Number(saldoNuvem)))
+            ? Number(saldoNuvem) : 1000;
+        window.definirSaldoInicialLocal?.(saldoConta);
         dadosCarregadosDaNuvem = false;
         window.abecassisCloudReady = false;
 
@@ -342,6 +365,12 @@
                 window.abecassisOrcamentosNuvem || {}
             ));
 
+            if (saldoNuvem === undefined || saldoNuvem === null) {
+                const { error: erroSaldoInicial } = await supabase.auth.updateUser({
+                    data: { abecassis_saldo_inicial: saldoConta }
+                });
+                if (erroSaldoInicial) console.warn("Não foi possível inicializar o saldo inicial na nuvem:", erroSaldoInicial);
+            }
             dadosCarregadosDaNuvem = true;
             window.abecassisCloudReady = true;
             window.inicializarAppComDados();
